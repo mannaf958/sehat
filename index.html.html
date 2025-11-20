@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Aplikasi Gaya Hidup Sehat — Kontrol & Pola Makan</title>
+<style>
+  :root{
+    --bg:#eef2ff; --card:#fff; --text:#0b1221; --accent:#2b6ef6; --muted:#6b7280;
+  }
+  .theme-green { --bg:#eefbe9; --card:#ffffff; --text:#052e12; --accent:#16a34a; --muted:#4b5563; }
+  .theme-pink  { --bg:#fff0f6; --card:#fff; --text:#331025; --accent:#ec4899; --muted:#6b4150; }
+  .dark { --bg:#071022; --card:#081426; --text:#e6eef8; --accent:#3aa0ff; --muted:#9fb4d6; }
+
+  *{box-sizing:border-box}
+  body{
+    font-family: Inter, Arial, sans-serif;
+    margin:0; padding:18px;
+    background:var(--bg); color:var(--text);
+    transition:background .25s,color .25s;
+  }
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+  h1{font-size:20px;margin:0}
+  .controls{display:flex;gap:8px;align-items:center}
+
+  .container{display:grid;grid-template-columns:320px 1fr;gap:16px}
+  @media (max-width:880px){ .container{grid-template-columns:1fr; } .left {order:2} .right{order:1} }
+
+  /* left column */
+  .left .card, .right .card{background:var(--card);padding:12px;border-radius:10px;box-shadow:0 4px 14px rgba(11,18,33,0.06)}
+  .left{display:flex;flex-direction:column;gap:12px}
+  label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+  input,select,textarea{width:100%;padding:8px;border-radius:8px;border:1px solid rgba(11,18,33,0.08);background:transparent;color:var(--text)}
+  button{background:var(--accent);color:white;border:none;padding:8px 10px;border-radius:8px;cursor:pointer}
+  .muted{color:var(--muted);font-size:13px}
+  .small{font-size:13px;padding:6px 8px}
+  .row{display:flex;gap:8px}
+  .stat{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px dashed rgba(11,18,33,0.04)}
+  .stat strong{font-size:16px}
+  .pill{display:inline-block;padding:6px 8px;border-radius:999px;background:rgba(11,18,33,0.04);font-size:13px}
+
+  /* tabs */
+  .tabs{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+  .tab{padding:8px 12px;border-radius:8px;background:transparent;border:1px solid transparent;cursor:pointer}
+  .tab.active{background:var(--accent);color:white}
+
+  /* calendar */
+  .calendar{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+  .cal-day{padding:8px;border-radius:8px;text-align:center;background:rgba(11,18,33,0.03);font-size:13px}
+  .cal-day.mark{background:linear-gradient(180deg,var(--accent),transparent);color:white;font-weight:700}
+
+  /* chart canvas */
+  #chart{width:100%;height:180px;border-radius:8px;background:#fff;display:block}
+
+  /* food list */
+  .food-list{max-height:160px;overflow:auto}
+  .food-item{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid rgba(11,18,33,0.04)}
+
+  footer{margin-top:14px;color:var(--muted);font-size:13px}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Gaya Hidup Sehat — Kontrol & Pola Makan</h1>
+  <div class="controls">
+    <select id="themeSelect" title="Pilih tema">
+      <option value="default">Blue (default)</option>
+      <option value="theme-green">Green</option>
+      <option value="theme-pink">Pink</option>
+      <option value="dark">Dark</option>
+    </select>
+    <button id="notifyBtn" class="small">Aktifkan Notif</button>
+    <button id="exportBtn" class="small">Export</button>
+    <button id="importBtn" class="small">Import</button>
+  </div>
+</header>
+
+<div class="container">
+  <aside class="left">
+    <!-- QUICK STATS & BMI -->
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <strong>Quick Stats</strong>
+        <span class="pill" id="dateNow"></span>
+      </div>
+      <div class="stat"><div class="muted">Berat</div><strong id="sWeight">- kg</strong></div>
+      <div class="stat"><div class="muted">Air</div><strong id="sWater">- gel</strong></div>
+      <div class="stat"><div class="muted">Langkah</div><strong id="sSteps">-</strong></div>
+      <div class="stat"><div class="muted">Kalori</div><strong id="sCalories">- kcal</strong></div>
+      <hr style="border:none;margin:8px 0;border-top:1px dashed rgba(11,18,33,0.04)">
+      <div>
+        <label>BMI (kg/m²)</label>
+        <div style="display:flex;gap:8px;align-items:center">
+          <input id="inputHeight" placeholder="Tinggi (cm)" type="number">
+          <input id="inputWeight" placeholder="Berat (kg)" type="number">
+          <button id="calcBmi" class="small">Hitung</button>
+        </div>
+        <div style="margin-top:8px"><strong id="bmiVal">-</strong> <span id="bmiStatus" class="muted"></span></div>
+      </div>
+    </div>
+
+    <!-- TARGETS -->
+    <div class="card">
+      <strong>Target Harian</strong>
+      <div style="margin-top:8px">
+        <label>Kalori target (kcal)</label>
+        <input id="targetCalories" type="number" placeholder="2000">
+        <label>Air target (ml)</label>
+        <input id="targetWater" type="number" placeholder="2000">
+        <label>Langkah target</label>
+        <input id="targetSteps" type="number" placeholder="7000">
+        <div style="margin-top:8px;display:flex;gap:8px">
+          <button id="saveTargets" class="small">Simpan Target</button>
+          <button id="resetToday" class="small" style="background:#ef4444">Reset Hari</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- CALENDAR MINI -->
+    <div class="card">
+      <strong>Kalender Mini</strong>
+      <div id="calendar" class="calendar" style="margin-top:8px"></div>
+      <div class="muted" style="margin-top:8px;font-size:13px">Hari berwarna = data sudah diisi</div>
+    </div>
+
+    <!-- RECOMMENDATION -->
+    <div class="card">
+      <strong>Rekomendasi</strong>
+      <div id="recommendBox" style="margin-top:8px" class="muted">Isi data hari ini untuk melihat rekomendasi.</div>
+    </div>
+  </aside>
+
+  <main class="right">
+    <div class="card">
+      <!-- TABS -->
+      <div class="tabs" id="tabs">
+        <div class="tab active" data-tab="health">Kesehatan</div>
+        <div class="tab" data-tab="food">Pola Makan</div>
+        <div class="tab" data-tab="activity">Aktivitas</div>
+        <div class="tab" data-tab="stats">Statistik Mingguan</div>
+      </div>
+
+      <!-- KONSEP: konten tab -->
+      <div id="contentHealth" class="tabContent">
+        <strong>Input Data Harian</strong>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">
+          <div>
+            <label>Tanggal</label>
+            <input type="date" id="dateInput">
+            <label>Berat (kg)</label><input id="weightInput" type="number" placeholder="70">
+            <label>Tekanan Darah (Sist/Diast)</label><input id="bpInput" placeholder="120/80">
+            <label>Detak Jantung (BPM)</label><input id="bpmInput" type="number" placeholder="70">
+          </div>
+          <div>
+            <label>Air (gelas)</label><input id="waterInput" type="number" placeholder="8">
+            <label>Langkah</label><input id="stepsInput" type="number" placeholder="5000">
+            <label>Waktu Olahraga (menit)</label><input id="exerciseInput" type="number" placeholder="30">
+            <label>Catatan</label><textarea id="noteInput" rows="3" placeholder="Keluhan / catatan"></textarea>
+          </div>
+        </div>
+        <div style="margin-top:10px;display:flex;gap:8px">
+          <button id="saveDay">Simpan Hari</button>
+          <button id="fillSample" class="small">Isi Sample</button>
+          <button id="deleteDay" class="small" style="background:#ef4444">Hapus Hari</button>
+        </div>
+      </div>
+
+      <div id="contentFood" class="tabContent" style="display:none">
+        <strong>Pengaturan Pola Makan & Rekomendasi Menu</strong>
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <input id="foodName" placeholder="Nama makanan">
+          <input id="foodCal" type="number" placeholder="Kalori (kcal)">
+          <button id="addFood" class="small">Tambah</button>
+        </div>
+        <div style="margin-top:8px">
+          <div class="food-list" id="foodList"></div>
+        </div>
+
+        <hr style="margin:10px 0">
+        <strong>Rekomendasi Menu Hari Ini</strong>
+        <div id="menuRec" style="margin-top:8px" class="muted">Sesuaikan target kalori untuk rekomendasi lebih tepat.</div>
+      </div>
+
+      <div id="contentActivity" class="tabContent" style="display:none">
+        <strong>Aktivitas Harian</strong>
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <div style="flex:1">
+            <label>Durasi Tidur (jam)</label><input id="sleepInput" type="number" placeholder="7">
+            <label>Waktu Layar (jam)</label><input id="screenInput" type="number" placeholder="3">
+          </div>
+          <div style="flex:1">
+            <label>Muscle training (menit)</label><input id="strengthInput" type="number" placeholder="20">
+            <label>Yoga/Stretching (menit)</label><input id="yogaInput" type="number" placeholder="10">
+          </div>
+        </div>
+        <div style="margin-top:10px;display:flex;gap:8px">
+          <button id="saveActivity" class="small">Simpan Aktivitas</button>
+        </div>
+      </div>
+
+      <div id="contentStats" class="tabContent" style="display:none">
+        <strong>Statistik Mingguan</strong>
+        <canvas id="statsChart" width="700" height="200" style="background:#fff;border-radius:8px;margin-top:8px"></canvas>
+        <div id="statsSummary" style="margin-top:8px" class="muted"></div>
+      </div>
+    </div>
+
+    <div style="margin-top:12px" class="card">
+      <strong>Riwayat Hari</strong>
+      <div id="historyList" style="margin-top:8px" class="muted">Belum ada data.</div>
+    </div>
+
+    <footer>App demo — Data tersimpan di browser (localStorage). Untuk fitur sinkronisasi, beri tahu aku untuk buat backend.</footer>
+  </main>
+</div>
+
+<script>
+/* ---------- Utilities ---------- */
+const $ = id => document.getElementById(id);
+const todayStr = d => new Date(d||Date.now()).toISOString().slice(0,10);
+
+let state = {
+  records: {}, // date -> record
+  foods: [],   // food database for suggestions
+  targets: { calories:2000, water:2000, steps:7000 }
+};
+
+function saveState(){ localStorage.setItem('hl_state', JSON.stringify(state)); }
+function loadState(){ const s = localStorage.getItem('hl_state'); if(s) state = JSON.parse(s); }
+
+/* ---------- Init ---------- */
+loadState();
+$('dateNow').innerText = todayStr();
+$('dateInput').value = todayStr();
+$('themeSelect').value = localStorage.getItem('hl_theme')||'default';
+applyTheme(localStorage.getItem('hl_theme')||'default');
+
+/* ---------- THEMES ---------- */
+$('themeSelect').addEventListener('change', e=>{
+  applyTheme(e.target.value);
+  localStorage.setItem('hl_theme', e.target.value);
+});
+function applyTheme(cls){
+  document.body.classList.remove('theme-green','theme-pink','dark');
+  if(cls && cls!=='default') document.body.classList.add(cls);
+}
+
+/* ---------- Tabs ---------- */
+document.querySelectorAll('.tab').forEach(tab=>{
+  tab.addEventListener('click', ()=> {
+    document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+    tab.classList.add('active');
+    const name = tab.dataset.tab;
+    document.querySelectorAll('.tabContent').forEach(c=>c.style.display='none');
+    $('content'+capitalize(name)).style.display='block';
+    if(name==='stats') drawStats();
+  });
+});
+function capitalize(s){ return s.charAt(0).toUpperCase()+s.slice(1); }
+
+/* ---------- Targets ---------- */
+$('targetCalories').value = state.targets.calories;
+$('targetWater').value = state.targets.water;
+$('targetSteps').value = state.targets.steps;
+$('saveTargets').addEventListener('click', ()=>{
+  state.targets.calories = Number($('targetCalories').value)||2000;
+  state.targets.water = Number($('targetWater').value)||2000;
+  state.targets.steps = Number($('targetSteps').value)||7000;
+  saveState(); alert('Target disimpan.');
+});
+
+/* ---------- BMI ---------- */
+$('calcBmi').addEventListener('click', ()=>{
+  const h = Number($('inputHeight').value)/100;
+  const w = Number($('inputWeight').value);
+  if(!h || !w){ alert('Masukkan tinggi & berat.'); return; }
+  const bmi = (w/(h*h));
+  $('bmiVal').innerText = bmi.toFixed(1);
+  let status = 'Normal';
+  if(bmi<18.5) status='Kurus'; else if(bmi<25) status='Normal'; else if(bmi<30) status='Overweight'; else status='Obesitas';
+  $('bmiStatus').innerText = status;
+});
+
+/* ---------- Save / Delete Day ---------- */
+$('saveDay').addEventListener('click', saveDay);
+$('deleteDay').addEventListener('click', deleteDay);
+$('fillSample').addEventListener('click', ()=>{ fillSample(); saveDay(); });
+
+function collectDayInputs(){
+  return {
+    date: $('dateInput').value || todayStr(),
+    weight: Number($('weightInput').value)||null,
+    bp: $('bpInput').value||'',
+    bpm: Number($('bpmInput').value)||null,
+    water: Number($('waterInput').value)||0,
+    steps: Number($('stepsInput').value)||0,
+    exercise: Number($('exerciseInput').value)||0,
+    note: $('noteInput').value||'',
+    sleep: Number($('sleepInput')?.value)||null,
+    screen: Number($('screenInput')?.value)||null,
+    strength: Number($('strengthInput')?.value)||null,
+    yoga: Number($('yogaInput')?.value)||null,
+    foods: state.todayFoods || []
+  };
+}
+
+function saveDay(){
+  const rec = collectDayInputs();
+  if(!rec.date){ alert('Pilih tanggal.'); return; }
+  state.records[rec.date] = rec;
+  saveState(); renderAll(); notifyIfNeeded(rec);
+  alert('Data hari tersimpan.');
+}
+
+function deleteDay(){
+  const date = $('dateInput').value || todayStr();
+  if(confirm('Hapus data '+date+' ?')) {
+    delete state.records[date];
+    saveState(); renderAll();
+  }
+}
+
+function fillSample(){
+  $('weightInput').value = 74;
+  $('bpInput').value = '128/82';
+  $('bpmInput').value = 74;
+  $('waterInput').value = 6;
+  $('stepsInput').value = 4000;
+  $('exerciseInput').value = 30;
+  $('noteInput').value = 'Jalan pagi 20 menit.';
+  state.todayFoods = [{name:'Oatmeal',cal:300},{name:'Ayam panggang',cal:450}];
+}
+
+/* ---------- Foods (Pola Makan) ---------- */
+$('addFood').addEventListener('click', ()=>{
+  const n = $('foodName').value.trim(); const c = Number($('foodCal').value)||0;
+  if(!n) return alert('Masukkan nama makanan.');
+  state.foods.push({name:n,cal:c});
+  state.todayFoods = state.todayFoods || [];
+  state.todayFoods.push({name:n,cal:c});
+  $('foodName').value=''; $('foodCal').value='';
+  saveState(); renderFoods(); renderMenuRec();
+});
+
+function renderFoods(){
+  const el = $('foodList'); el.innerHTML='';
+  if(!state.foods.length){ el.innerHTML='<div class="muted">Belum ada data makanan. Tambahkan.</div>'; return; }
+  state.foods.slice().reverse().forEach(f=>{
+    const row = document.createElement('div'); row.className='food-item';
+    row.innerHTML = `<div>${f.name}</div><div class="muted">${f.cal} kcal</div>`;
+    el.appendChild(row);
+  });
+}
+
+/* ---------- Activity save ---------- */
+$('saveActivity').addEventListener('click', ()=>{
+  const date = $('dateInput').value || todayStr();
+  const rec = state.records[date] || {date};
+  rec.sleep = Number($('sleepInput').value) || rec.sleep || 0;
+  rec.screen = Number($('screenInput').value) || rec.screen || 0;
+  rec.strength = Number($('strengthInput').value) || rec.strength || 0;
+  rec.yoga = Number($('yogaInput').value) || rec.yoga || 0;
+  state.records[date] = rec; saveState(); renderAll(); alert('Aktivitas disimpan.');
+});
+
+/* ---------- Notification (motivation) ---------- */
+let notifEnabled = false;
+$('notifyBtn').addEventListener('click', async ()=>{
+  if(!('Notification' in window)){ alert('Browser tidak mendukung Notification API.'); return; }
+  const perm = await Notification.requestPermission();
+  if(perm==='granted'){ notifEnabled = true; localStorage.setItem('hl_notif','1'); startMotivationLoop(); alert('Notifikasi diaktifkan.'); }
+  else alert('Notifikasi tidak diizinkan.');
+});
+function startMotivationLoop(){
+  if(!notifEnabled && !localStorage.getItem('hl_notif')) return;
+  setInterval(()=> {
+    const messages = ['Ayo jalan 5 menit sekarang! 🚶','Minum segelas air dulu 💧','Good job — tetap konsisten! 💪','Istirahat sejenak, tarik napas panjang.'];
+    const m = messages[Math.floor(Math.random()*messages.length)];
+    if(Notification.permission==='granted'){ new Notification('Motivasi Sehat', { body: m }); }
+  }, 1000*60*30); // setiap 30 menit
+}
+if(localStorage.getItem('hl_notif')){ notifEnabled=true; startMotivationLoop(); }
+
+/* ---------- Calendar rendering ---------- */
+function renderCalendar(){
+  const root = $('calendar'); root.innerHTML='';
+  const now = new Date($('dateInput').value || todayStr());
+  const year = now.getFullYear(), month = now.getMonth();
+  const first = new Date(year,month,1).getDay(); // 0..6
+  const days = new Date(year,month+1,0).getDate();
+  // generate blanks
+  for(let i=0;i<first;i++){ const d=document.createElement('div'); d.className='cal-day'; d.innerHTML=''; root.appendChild(d); }
+  for(let d=1; d<=days; d++){
+    const dayStr = `${year}-${String(month+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    const box = document.createElement('div'); box.className='cal-day';
+    box.innerText = d;
+    if(state.records[dayStr]) box.classList.add('mark');
+    box.addEventListener('click', ()=>{ $('dateInput').value = dayStr; loadDay(dayStr); renderCalendar(); });
+    root.appendChild(box);
+  }
+}
+
+/* ---------- Render History / Summary / Recommendation ---------- */
+function renderAll(){
+  renderCalendar();
+  renderFoods();
+  renderHistory();
+  renderQuickStats();
+  renderMenuRec();
+}
+function renderHistory(){
+  const el = $('historyList'); el.innerHTML='';
+  const keys = Object.keys(state.records).sort().reverse();
+  if(!keys.length){ el.innerHTML = '<div class="muted">Belum ada riwayat.</div>'; return; }
+  keys.forEach(k=>{
+    const r = state.records[k];
+    const div = document.createElement('div'); div.className='item';
+    div.innerHTML = `<div style="display:flex;justify-content:space-between"><div><strong>${k}</strong></div>
+      <div><button class="small" onclick="loadDay('${k}')">Buka</button></div></div>
+      <div class="muted">Berat:${r.weight||'-'}kg · Air:${r.water||0}gel · Langkah:${r.steps||0}</div>
+      <div style="margin-top:6px">${r.note||''}</div>`;
+    el.appendChild(div);
+  });
+}
+function loadDay(date){
+  const r = state.records[date] || {};
+  $('dateInput').value = date;
+  $('weightInput').value = r.weight || '';
+  $('bpInput').value = r.bp || '';
+  $('bpmInput').value = r.bpm || '';
+  $('waterInput').value = r.water || '';
+  $('stepsInput').value = r.steps || '';
+  $('exerciseInput').value = r.exercise || '';
+  $('noteInput').value = r.note || '';
+  $('sleepInput').value = r.sleep || '';
+  $('screenInput').value = r.screen || '';
+  $('strengthInput').value = r.strength || '';
+  $('yogaInput').value = r.yoga || '';
+  state.todayFoods = r.foods || [];
+  renderFoodsToday();
+  renderMenuRec();
+}
+
+/* ---------- Quick stats ---------- */
+function renderQuickStats(){
+  const date = $('dateInput').value || todayStr();
+  const r = state.records[date] || {};
+  $('sWeight').innerText = r.weight? r.weight+' kg' : '- kg';
+  $('sWater').innerText = (r.water||0)+' gel';
+  $('sSteps').innerText = (r.steps||0);
+  const calories = (r.foods||[]).reduce((s,f)=>s+(f.cal||0),0);
+  $('sCalories').innerText = calories + ' kcal';
+  // recommendations
+  const rec = [];
+  if((r.water||0) < Math.ceil(state.targets.water/250)) rec.push('Minum lebih banyak (target air).');
+  if((r.steps||0) < state.targets.steps) rec.push('Tambahkan langkah harian.');
+  if(r.bp){
+    const bp = r.bp.split('/').map(x=>Number(x));
+    if(bp[0]>140 || bp[1]>90) rec.push('Periksa tekanan darah: tinggi.');
+  }
+  $('recommendBox').innerHTML = rec.length? rec.map(x=>`• ${x}`).join('<br>') : 'Semua baik — pertahankan!';
+}
+
+/* ---------- Menu Recommendation ---------- */
+function renderMenuRec(){
+  const date = $('dateInput').value || todayStr();
+  const recBox = $('menuRec');
+  const target = state.targets.calories || 2000;
+  // simple logic: breakfast 25%, lunch 35%, dinner 30%, snack 10%
+  const breakfast = Math.round(target*0.25), lunch=Math.round(target*0.35), dinner=Math.round(target*0.30), snack=Math.round(target*0.10);
+  recBox.innerHTML = `Saran kalori: Sarapan ${breakfast} kcal · Makan siang ${lunch} kcal · Makan malam ${dinner} kcal · Cemilan ${snack} kcal.<br>`;
+  recBox.innerHTML += '<div style="margin-top:6px" class="muted">Contoh menu: Sarapan: Oatmeal+buah (~300kcal). Makan siang: Nasi+protein+sayur (~600-700kcal). Makan malam: Porsi porsi ringan (~500kcal).</div>';
+}
+
+/* ---------- Foods Today list ---------- */
+function renderFoodsToday(){
+  const area = document.querySelector('.food-list');
+  area.innerHTML='';
+  const list = state.todayFoods || [];
+  if(!list.length){ area.innerHTML = '<div class="muted">Belum ada makanan untuk hari ini.</div>'; return; }
+  list.forEach(f=>{
+    const div = document.createElement('div'); div.className='food-item';
+    div.innerHTML = `<div>${f.name}</div><div class="muted">${f.cal} kcal</div>`;
+    area.appendChild(div);
+  });
+}
+
+/* ---------- Notify if alarming ---------- */
+function notifyIfNeeded(rec){
+  if(!('Notification' in window)) return;
+  if(Notification.permission !== 'granted') return;
+  if(rec.bp){
+    const bp = rec.bp.split('/').map(x=>Number(x));
+    if(bp[0]>160 || bp[1]>100){
+      new Notification('Peringatan kesehatan', {body:'Tekanan darah sangat tinggi hari ini. Segera hubungi tenaga medis.'});
+    }
+  }
+}
+
+/* ---------- Stats (weekly) ---------- */
+function drawStats(){
+  const canvas = $('statsChart'); const ctx = canvas.getContext('2d');
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  // last 7 days
+  const days = [];
+  for(let i=6;i>=0;i--){
+    const d = new Date(); d.setDate(d.getDate()-i);
+    days.push(todayStr(d));
+  }
+  const weights = days.map(d=> (state.records[d] && state.records[d].weight) || null);
+  // simple line chart
+  const padding = 30; const w = canvas.width; const h = canvas.height;
+  ctx.strokeStyle = '#2b6ef6'; ctx.lineWidth=2; ctx.beginPath();
+  const vals = weights.map(v=>v===null?null:v);
+  const numeric = vals.filter(v=>v!==null); const max = Math.max(...numeric, 1); const min = Math.min(...numeric, 0);
+  vals.forEach((v,i)=>{
+    const x = padding + i*( (w-2*padding)/(days.length-1) );
+    const y = v===null? h-padding : padding + (1 - (v-min)/(max-min||1))*(h-2*padding);
+    if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+    // dot
+    ctx.fillStyle = v===null? '#ccc' : '#2b6ef6'; ctx.beginPath(); ctx.arc(x,y,3,0,Math.PI*2); ctx.fill();
+    // label day
+    ctx.fillStyle='rgba(0,0,0,0.45)'; ctx.font='11px Arial'; ctx.fillText(days[i].slice(5), x-18, h-6);
+  });
+  ctx.stroke();
+  // summary
+  const valid = numeric;
+  const avg = valid.length? (valid.reduce((a,b)=>a+b,0)/valid.length).toFixed(1):'-';
+  const totalWater = days.reduce((s,d)=> s + ((state.records[d] && state.records[d].water) || 0),0);
+  $('statsSummary').innerHTML = `Rata-rata berat minggu ini: <strong>${avg} kg</strong> · Total air: <strong>${totalWater} gel</strong>`;
+}
+
+/* ---------- Export / Import ---------- */
+$('exportBtn').addEventListener('click', ()=> {
+  const blob = new Blob([JSON.stringify(state, null, 2)], {type:'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download='gaya_hidup_sehat.json'; a.click();
+});
+$('importBtn').addEventListener('click', ()=> {
+  const inp = document.createElement('input'); inp.type='file'; inp.accept='.json';
+  inp.onchange = e => {
+    const file = e.target.files[0]; if(!file) return;
+    const reader = new FileReader(); reader.onload = ev=>{
+      try{ state = JSON.parse(ev.target.result); saveState(); renderAll(); alert('Import berhasil'); }
+      catch(err){ alert('File tidak valid'); }
+    }; reader.readAsText(file);
+  };
+  inp.click();
+});
+
+/* ---------- Load initial render ---------- */
+renderAll();
+renderFoodsToday();
+renderQuickStats();
+drawStats();
+
+/* ---------- helper on load day change ---------- */
+$('dateInput').addEventListener('change', ()=>{ loadDay($('dateInput').value); renderCalendar(); renderQuickStats(); });
+window.addEventListener('load', ()=>{ renderCalendar(); renderAll(); });
+
+</script>
+</body>
+</html>
